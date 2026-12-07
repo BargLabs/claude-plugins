@@ -8,15 +8,21 @@
   },
   "plugins": [
     {
+      "name": "darz",
+      "source": "./plugins/darz",
+      "description": "Darz (Barg Labs): the gate check, the claim check (Dunstan) and the release certificate (Cejel) in one plugin, each a pinned npm package.",
+      "category": "development"
+    },
+    {
       "name": "dunstan",
       "source": "./plugins/dunstan",
-      "description": "Checks a coding agent's declared handback against the pull request's own GitHub record before it says done.",
+      "description": "Checks a coding agent's declared handback against the pull request's own GitHub record before it says done. Also part of the Darz (Barg Labs) plugin.",
       "category": "development"
     },
     {
       "name": "cejel",
       "source": "./plugins/cejel",
-      "description": "Scores a repository's engineering-trust signals offline and returns a certificate with cited evidence.",
+      "description": "Scores a repository's engineering-trust signals offline and returns a certificate with cited evidence. Also part of the Darz (Barg Labs) plugin.",
       "category": "development"
     }
   ]
