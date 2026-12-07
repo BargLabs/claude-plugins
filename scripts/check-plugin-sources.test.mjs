@@ -133,7 +133,8 @@ const COMBO_README = `# Combo
 Contact team@example.com. Install with \`/plugin install combo@fixture\`.
 `;
 const COMBO_SKILL_ALPHA = "---\nname: alpha\n---\n\nFrom a shell, `npx -y alpha@1.0.0 template` does the same.\n";
-const COMBO_SKILL_GAMMA = "---\nname: gamma\n---\n\nRun `npx -y @scope/gamma@3.0.0 <owner/repo>`.\n";
+const COMBO_SKILL_GAMMA =
+  "---\nname: gamma\nallowed-tools: Bash(npx -y @scope/gamma@3.0.0:*)\n---\n\nRun `npx -y @scope/gamma@3.0.0 <owner/repo>`.\n";
 
 function withCombo(f) {
   const dir = join(f.root, "plugins", "combo");
@@ -409,7 +410,7 @@ test("a pin that differs between .mcp.json and the README fails", async () => {
 test("a pin that differs between a skill and the README fails", async () => {
   const f = withCombo(fixture());
   try {
-    write(join(f.combo, "skills", "gamma", "SKILL.md"), COMBO_SKILL_GAMMA.replace("3.0.0", "3.0.1"));
+    write(join(f.combo, "skills", "gamma", "SKILL.md"), COMBO_SKILL_GAMMA.replaceAll("3.0.0", "3.0.1"));
     const r = await run(f, localReader(f.sourceRoot), fakeNpm([...NPM_ALL, "@scope/gamma@3.0.1"]));
     assert.equal(r.ok, false, r.lines.join("\n"));
     assert.ok(

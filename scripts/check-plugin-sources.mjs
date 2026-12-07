@@ -160,8 +160,10 @@ const EXACT_SPEC = new RegExp(`^(${PACKAGE})@(${SEMVER})$`);
 // that would make it part of a longer path, address or name.
 const PIN_IN_TEXT = new RegExp(`(?<![\\w./@-])(${PACKAGE})@(${SEMVER})(?![\\w-])`, "g");
 // An npx command whose package the check can tell: after "-y", "--yes" or
-// "--package=", or a scoped name straight after npx.
-const NPX_IN_TEXT = /\bnpx\s+(?:(?:-y|--yes)\s+(?:--package=)?|--package=|(?=@))([^\s`'")]+)/g;
+// "--package=", or a scoped name straight after npx. The spec ends at
+// whitespace, a quote, a bracket or a colon (as in a skill's
+// "Bash(npx -y pkg@1.2.3:*)" permission).
+const NPX_IN_TEXT = /\bnpx\s+(?:(?:-y|--yes)\s+(?:--package=)?|--package=|(?=@))([^\s`'"():]+)/g;
 
 function isTextFile(rel) {
   return rel.endsWith(".md") || rel.endsWith(".json");
