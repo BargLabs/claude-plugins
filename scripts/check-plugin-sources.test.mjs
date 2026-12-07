@@ -81,8 +81,86 @@ function localReader(sourceRoot) {
   };
 }
 
-async function run(f, reader = localReader(f.sourceRoot)) {
-  return checkPlugins({ root: f.root, sources: f.sources, reader });
+// An npm reader over a fixed list of published "name@version" strings. It
+// counts its calls, so a test can tell whether the check asked npm at all.
+function fakeNpm(published) {
+  const known = new Set(published);
+  const npm = {
+    calls: [],
+    async hasVersion(name, version) {
+      npm.calls.push(`${name}@${version}`);
+      return known.has(`${name}@${version}`);
+    },
+  };
+  return npm;
+}
+
+const NPM_ALL = ["alpha@1.0.0", "@scope/beta@2.0.0", "@scope/gamma@3.0.0", "demo@1.2.3"];
+
+async function run(f, reader = localReader(f.sourceRoot), npm = fakeNpm(NPM_ALL)) {
+  return checkPlugins({ root: f.root, sources: f.sources, reader, npm });
+}
+
+// An authored plugin "combo": two MCP servers pinned in .mcp.json, a CLI
+// pinned in a skill, and a README that names all three at the same versions.
+const COMBO_FILES = [
+  ".claude-plugin/plugin.json",
+  ".claude-plugin/icon.png",
+  ".mcp.json",
+  "README.md",
+  "skills/alpha/SKILL.md",
+  "skills/gamma/SKILL.md",
+];
+const COMBO_MCP =
+  JSON.stringify(
+    {
+      mcpServers: {
+        alpha: { command: "npx", args: ["-y", "alpha@1.0.0", "mcp"] },
+        beta: { command: "npx", args: ["-y", "@scope/beta@2.0.0", "mcp"] },
+      },
+    },
+    null,
+    2,
+  ) + "\n";
+const COMBO_README = `# Combo
+
+## What each one runs
+
+- \`npx -y alpha@1.0.0 mcp\`
+- \`npx -y @scope/beta@2.0.0 mcp\`
+- \`npx -y @scope/gamma@3.0.0 <owner/repo>\`, or \`npm install --global @scope/gamma@3.0.0\`.
+
+Contact team@example.com. Install with \`/plugin install combo@fixture\`.
+`;
+const COMBO_SKILL_ALPHA = "---\nname: alpha\n---\n\nFrom a shell, `npx -y alpha@1.0.0 template` does the same.\n";
+const COMBO_SKILL_GAMMA =
+  "---\nname: gamma\nallowed-tools: Bash(npx -y @scope/gamma@3.0.0:*)\n---\n\nRun `npx -y @scope/gamma@3.0.0 <owner/repo>`.\n";
+
+function withCombo(f) {
+  const dir = join(f.root, "plugins", "combo");
+  write(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "combo", version: "0.1.0" }, null, 2) + "\n");
+  write(join(dir, ".claude-plugin", "icon.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  write(join(dir, ".mcp.json"), COMBO_MCP);
+  write(join(dir, "README.md"), COMBO_README);
+  write(join(dir, "skills", "alpha", "SKILL.md"), COMBO_SKILL_ALPHA);
+  write(join(dir, "skills", "gamma", "SKILL.md"), COMBO_SKILL_GAMMA);
+  write(
+    join(f.root, ".claude-plugin", "marketplace.json"),
+    JSON.stringify(
+      {
+        name: "fixture",
+        plugins: [
+          { name: "combo", source: "./plugins/combo" },
+          { name: "demo", source: "./plugins/demo" },
+        ],
+      },
+      null,
+      2,
+    ),
+  );
+  f.sources.combo = { authored: true, files: [...COMBO_FILES] };
+  f.combo = dir;
+  return f;
 }
 
 function withInstall(readme) {
@@ -274,5 +352,193 @@ test("a source read error fails, not passes", async () => {
     );
   } finally {
     f.cleanup();
+  }
+});
+
+// Authored plugins: no single public source, so the check verifies the file
+// list and every npm pin instead.
+
+test("an authored plugin whose pins npm has, beside a copied plugin, passes", async () => {
+  const f = withCombo(fixture());
+  try {
+    const npm = fakeNpm(NPM_ALL);
+    const r = await run(f, localReader(f.sourceRoot), npm);
+    assert.equal(r.ok, true, r.lines.join("\n"));
+    assert.match(r.lines[0], /^ok combo 0\.1\.0 authored: 6 files as listed; on npm: /);
+    for (const pin of ["alpha@1.0.0", "@scope/beta@2.0.0", "@scope/gamma@3.0.0"]) {
+      assert.ok(r.lines[0].includes(pin), r.lines[0]);
+      assert.ok(npm.calls.includes(pin), npm.calls.join(", "));
+    }
+    assert.match(r.lines[1], /^ok demo 1\.2\.3 matches Example\/demo@v1\.2\.3:plugins\/demo/);
+    assert.equal(r.lines.length, 2);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an authored plugin with a pin npm does not have fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    const npm = fakeNpm(NPM_ALL.filter((p) => p !== "@scope/gamma@3.0.0"));
+    const r = await run(f, localReader(f.sourceRoot), npm);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(r.lines.some((l) => l.startsWith("FAIL combo 0.1.0:")), r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => /^ {2}mismatch: @scope\/gamma@3\.0\.0 is not on npm \(named in README\.md, skills\/gamma\/SKILL\.md\)$/.test(l)),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a pin that differs between .mcp.json and the README fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    write(join(f.combo, "README.md"), COMBO_README.replace("@scope/beta@2.0.0", "@scope/beta@2.0.1"));
+    const r = await run(f, localReader(f.sourceRoot), fakeNpm([...NPM_ALL, "@scope/beta@2.0.1"]));
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: @scope/beta is pinned at more than one version: 2.0.0 (.mcp.json), 2.0.1 (README.md)")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a pin that differs between a skill and the README fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    write(join(f.combo, "skills", "gamma", "SKILL.md"), COMBO_SKILL_GAMMA.replaceAll("3.0.0", "3.0.1"));
+    const r = await run(f, localReader(f.sourceRoot), fakeNpm([...NPM_ALL, "@scope/gamma@3.0.1"]));
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: @scope/gamma is pinned at more than one version: 3.0.0 (README.md), 3.0.1 (skills/gamma/SKILL.md)")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a server pinned in .mcp.json that the README does not name fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    write(join(f.combo, "README.md"), COMBO_README.replace("- `npx -y @scope/beta@2.0.0 mcp`\n", ""));
+    const r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: README.md does not name @scope/beta@2.0.0, which .mcp.json runs")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an unpinned package in .mcp.json or a skill fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    write(join(f.combo, ".mcp.json"), COMBO_MCP.replace("alpha@1.0.0", "alpha@latest"));
+    write(join(f.combo, "skills", "gamma", "SKILL.md"), COMBO_SKILL_GAMMA.replace("@scope/gamma@3.0.0", "@scope/gamma"));
+    const r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes('mismatch: .mcp.json: server "alpha" runs alpha@latest, which is not pinned to an exact version')),
+      r.lines.join("\n"),
+    );
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: skills/gamma/SKILL.md runs npx with @scope/gamma, which is not pinned to an exact version")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a file not on the authored list fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    write(join(f.combo, "skills", "extra", "SKILL.md"), "---\nname: extra\n---\n\nUnlisted.\n");
+    const r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: skills/extra/SKILL.md is in the plugin but not on its authored list in scripts/plugin-sources.json")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a file on the authored list that the plugin lacks fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    rmSync(join(f.combo, "skills", "alpha"), { recursive: true });
+    const r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => l.includes("mismatch: skills/alpha/SKILL.md is on the authored list but missing from the plugin")),
+      r.lines.join("\n"),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an authored plugin fails closed when npm cannot be read", async () => {
+  const f = withCombo(fixture());
+  try {
+    const npm = {
+      async hasVersion() {
+        throw new Error("registry unreachable");
+      },
+    };
+    const r = await run(f, localReader(f.sourceRoot), npm);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(
+      r.lines.some((l) => /^FAIL combo 0\.1\.0: cannot read npm for alpha@1\.0\.0: registry unreachable$/.test(l)),
+      r.lines.join("\n"),
+    );
+    assert.ok(!r.lines.some((l) => l.startsWith("ok combo")), r.lines.join("\n"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("an entry that is both authored and copied, or authored with no file list, fails", async () => {
+  const f = withCombo(fixture());
+  try {
+    f.sources.combo = { authored: true, files: [...COMBO_FILES], repository: "Example/combo", path: "plugins/combo" };
+    let r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(r.lines.some((l) => l.startsWith("FAIL combo: no entry in scripts/plugin-sources.json")), r.lines.join("\n"));
+    f.sources.combo = { authored: true };
+    r = await run(f);
+    assert.equal(r.ok, false, r.lines.join("\n"));
+    assert.ok(r.lines.some((l) => l.startsWith("FAIL combo: no entry in scripts/plugin-sources.json")), r.lines.join("\n"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+// The repository's own list: every entry is one of the two forms, and each
+// authored entry lists exactly the files its plugin directory holds. This
+// reads only local files.
+test("scripts/plugin-sources.json lists each plugin in one of the two forms", () => {
+  const root = join(dirname(new URL(import.meta.url).pathname), "..");
+  const sources = JSON.parse(readFileSync(join(root, "scripts", "plugin-sources.json"), "utf8"));
+  const market = JSON.parse(readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8"));
+  assert.deepEqual(Object.keys(sources).sort(), market.plugins.map((p) => p.name).sort());
+  for (const [name, entry] of Object.entries(sources)) {
+    if (entry.authored === true) {
+      assert.deepEqual(Object.keys(entry).sort(), ["authored", "files"], name);
+      const plugin = market.plugins.find((p) => p.name === name);
+      const onDisk = [...walk(join(root, plugin.source)).keys()].sort();
+      assert.deepEqual([...entry.files].sort(), onDisk, name);
+    } else {
+      assert.deepEqual(Object.keys(entry).sort(), ["path", "repository"], name);
+    }
   }
 });
