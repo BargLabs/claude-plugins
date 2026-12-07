@@ -1,4 +1,15 @@
 {
+  "darz": {
+    "authored": true,
+    "files": [
+      ".claude-plugin/plugin.json",
+      ".mcp.json",
+      "README.md",
+      "skills/claim-check/SKILL.md",
+      "skills/gate-check/SKILL.md",
+      "skills/release-certificate/SKILL.md"
+    ]
+  },
   "dunstan": {
     "repository": "BargLabs/dunstan",
     "path": "plugins/dunstan"
