@@ -12,8 +12,8 @@ npm registry. Nothing in this plugin runs an unpinned or `latest` version.
 | Check | Started as | Package on npm |
 | --- | --- | --- |
 | The gate check | `npx -y @barglabs/darz@0.6.2 <owner/repo>`, a command the `gate-check` skill runs. It has no MCP server. | [`@barglabs/darz` 0.6.2](https://www.npmjs.com/package/@barglabs/darz/v/0.6.2) |
-| The claim check (Dunstan) | MCP server `dunstan`: `npx -y dunstan@0.1.26 mcp` | [`dunstan` 0.1.26](https://www.npmjs.com/package/dunstan/v/0.1.26) |
-| The release certificate (Cejel) | MCP server `cejel`: `npx -y @cejel/cejel@0.6.12 mcp` | [`@cejel/cejel` 0.6.12](https://www.npmjs.com/package/@cejel/cejel/v/0.6.12) |
+| The claim check (Dunstan) | MCP server `dunstan`: `npx -y dunstan@0.1.33 mcp` | [`dunstan` 0.1.33](https://www.npmjs.com/package/dunstan/v/0.1.33) |
+| The release certificate (Cejel) | MCP server `cejel`: `npx -y @cejel/cejel@0.7.0 mcp` | [`@cejel/cejel` 0.7.0](https://www.npmjs.com/package/@cejel/cejel/v/0.7.0) |
 
 **Provenance.** Each of the three packages is published to npm from its own public repository's
 release workflow with npm provenance, which links the published package to the commit and workflow
@@ -25,12 +25,12 @@ run that built it:
 - `dunstan`: published "through a trusted publisher: npm accepts the Release workflow's OIDC token
   from BargLabs/dunstan in place of a stored token, and the package carries the same provenance
   attestation as before"
-  ([Dunstan plugin README at v0.1.26, "Changes in 0.1.26"](https://github.com/BargLabs/dunstan/blob/v0.1.26/plugins/dunstan/README.md#changes-in-0126));
+  ([Dunstan plugin README at v0.1.33, "Changes in 0.1.33"](https://github.com/BargLabs/dunstan/blob/v0.1.33/plugins/dunstan/README.md#changes-in-0133));
   the workflow runs `npm publish --provenance --access public`
-  ([`.github/workflows/release.yml` at v0.1.26](https://github.com/BargLabs/dunstan/blob/v0.1.26/.github/workflows/release.yml)).
+  ([`.github/workflows/release.yml` at v0.1.33](https://github.com/BargLabs/dunstan/blob/v0.1.33/.github/workflows/release.yml)).
 - `@cejel/cejel`: the workflow "Publish npm package with provenance" runs
   `npm publish --access public --provenance`
-  ([`.github/workflows/publish-npm.yml` at v0.6.12](https://github.com/BargLabs/cejel/blob/v0.6.12/.github/workflows/publish-npm.yml)).
+  ([`.github/workflows/publish-npm.yml` at v0.7.0](https://github.com/BargLabs/cejel/blob/v0.7.0/.github/workflows/publish-npm.yml)).
 
 To check the attestations yourself, run `npm audit signatures` in a project that installs the
 packages, as the Darz README suggests, or open each package's npm page above.
@@ -43,10 +43,10 @@ for the certificate (each package's `engines` field at the pinned version).
 npm install --global @barglabs/darz@0.6.2
 darz <owner/repo>
 
-npm install --global dunstan@0.1.26
+npm install --global dunstan@0.1.33
 dunstan mcp
 
-npm install --global @cejel/cejel@0.6.12
+npm install --global @cejel/cejel@0.7.0
 cejel mcp
 ```
 
@@ -77,8 +77,8 @@ pinned version, linked beside it.
   ([Outputs](https://github.com/BargLabs/darz/blob/v0.6.2/README.md#outputs)). It writes nothing to
   GitHub: the README's Usage section says "Darz is read-only".
 
-**The claim check (`dunstan` 0.1.26)**
-([docs/mcp.md at v0.1.26, "What it reads and writes"](https://github.com/BargLabs/dunstan/blob/v0.1.26/docs/mcp.md#what-it-reads-and-writes)):
+**The claim check (`dunstan` 0.1.33)**
+([docs/mcp.md at v0.1.33, "What it reads and writes"](https://github.com/BargLabs/dunstan/blob/v0.1.33/docs/mcp.md#what-it-reads-and-writes)):
 
 - **Reads** pull request metadata from GitHub with `GITHUB_TOKEN`: "the pull request, its file list,
   commits, check runs, closing references, who closed a `closes` target not among them, JUnit counts
@@ -89,16 +89,16 @@ pinned version, linked beside it.
   the call names". "The plugin never reads a token from your environment: it sets the server's
   `GITHUB_TOKEN` to the value you enter, or to nothing", and passes `gitlab_token` as `GITLAB_TOKEN`
   in the same way
-  ([Setting it up](https://github.com/BargLabs/dunstan/blob/v0.1.26/docs/mcp.md#in-claude-code-as-a-plugin)).
+  ([Setting it up](https://github.com/BargLabs/dunstan/blob/v0.1.33/docs/mcp.md#in-claude-code-as-a-plugin)).
   Nothing is sent to Barg Labs
-  ([plugin README at v0.1.26](https://github.com/BargLabs/dunstan/blob/v0.1.26/plugins/dunstan/README.md#what-it-runs-reads-and-sends)).
+  ([plugin README at v0.1.33](https://github.com/BargLabs/dunstan/blob/v0.1.33/plugins/dunstan/README.md#what-it-runs-reads-and-sends)).
 - **Writes** "nothing to GitHub or GitLab, and nothing to the repository". It writes a file "only
   when the caller passes `outPath`, and never over an existing file." `dunstan_suggest_declarations`
   "reads and writes nothing at all", and `dunstan_template_handback` runs git in the checkout you
   name and writes nothing.
 
-**The release certificate (`@cejel/cejel` 0.6.12)**
-([README at v0.6.12, "Use with Claude" and "MCP server (for agents)"](https://github.com/BargLabs/cejel/blob/v0.6.12/README.md#use-with-claude)):
+**The release certificate (`@cejel/cejel` 0.7.0)**
+([README at v0.7.0, "Use with Claude" and "MCP server (for agents)"](https://github.com/BargLabs/cejel/blob/v0.7.0/README.md#use-with-claude)):
 
 - **Reads** the repository at the local path you give the `scan` tool.
 - **Sends** nothing: "scoring over MCP is fully offline: no network calls, no telemetry, no signup".
