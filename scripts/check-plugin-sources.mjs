@@ -57,8 +57,10 @@ const LAUNCHER_ARG = `\${CLAUDE_PLUGIN_ROOT}/${LAUNCHER}`;
 // What an authored server may set. An env key such as NODE_OPTIONS or CLAUDE_PLUGIN_DATA, or a cwd, could
 // put npx back in the open repository or load other code.
 const SERVER_KEYS = new Set(["command", "args", "env"]);
-const TOKEN_KEYS = new Set(["GITHUB_TOKEN", "GITLAB_TOKEN"]);
-const USER_VALUE = /^\$\{user_config\.[a-z_]+\}$/;
+const TOKEN_VALUES = new Map([
+  ["GITHUB_TOKEN", "${user_config.github_token}"],
+  ["GITLAB_TOKEN", "${user_config.gitlab_token}"],
+]);
 const COPY_ONLY_ALLOWED = new Set([".claude-plugin/icon.png"]);
 const README = "README.md";
 
@@ -216,6 +218,18 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
     if (!where.includes(rel)) where.push(rel);
   };
 
+  // The plugin's own manifest: whether it asks the person for a value, and nothing that starts code.
+  let givenToken = true;
+  try {
+    const manifest = JSON.parse(copyFiles.get(".claude-plugin/plugin.json")?.toString("utf8"));
+    givenToken = Object.keys(manifest.userConfig ?? {}).length > 0;
+    for (const key of ["mcpServers", "hooks", "lspServers", "monitors"]) {
+      if (Object.hasOwn(manifest, key)) problems.push(`.claude-plugin/plugin.json sets "${key}", which the check does not read`);
+    }
+  } catch (err) {
+    problems.push(`.claude-plugin/plugin.json does not parse: ${err.message}`);
+  }
+
   const mcpRuns = [];
   for (const [rel, bytes] of copyFiles) {
     if (!isTextFile(rel)) continue;
@@ -232,7 +246,11 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
         problems.push(`.mcp.json does not parse: ${err.message}`);
         continue;
       }
-      for (const [server, def] of Object.entries(mcp?.mcpServers ?? {})) {
+      if (mcp === null || typeof mcp !== "object" || Object.keys(mcp).join() !== "mcpServers") {
+        problems.push(".mcp.json must hold mcpServers and nothing else");
+        continue;
+      }
+      for (const [server, def] of Object.entries(mcp.mcpServers ?? {})) {
         const args = Array.isArray(def?.args) ? def.args : [];
         const launched = def?.command === "node" && args.length === 2 && args[0] === LAUNCHER_ARG;
         if (launched && !launchers.some((l) => copyFiles.get(LAUNCHER)?.equals(l))) {
@@ -246,11 +264,11 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
           if (!SERVER_KEYS.has(key)) problems.push(`.mcp.json: server "${server}" sets "${key}", which the check does not allow`);
         }
         for (const [key, value] of Object.entries(def.env ?? {})) {
-          if (!TOKEN_KEYS.has(key) || !USER_VALUE.test(value)) {
+          if (TOKEN_VALUES.get(key) !== value) {
             problems.push(`.mcp.json: server "${server}" sets ${key} in env: only a token the person enters is allowed`);
           }
         }
-        if (def.command === "npx" && Object.keys(mcp.mcpServers).some((s) => mcp.mcpServers[s]?.env)) {
+        if (def.command === "npx" && (givenToken || JSON.stringify(mcp).includes("${user_config."))) {
           problems.push(`.mcp.json: server "${server}" runs npx in the open repository, in a plugin that is given a token: start it through ${LAUNCHER}`);
         }
         const spec = launched ? args[1] : npxPackageArg(args);

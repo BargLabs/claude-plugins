@@ -474,6 +474,8 @@ function withLauncher(f) {
   f.setAlpha({ command: "node", args });
   f.sources.combo.files.push("mcp/start.mjs");
   f.launcherArgs = args;
+  f.setManifest = (more) =>
+    write(join(f.combo, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "combo", version: "0.1.0", ...more }));
   return f;
 }
 
@@ -492,10 +494,19 @@ test("a launcher that differs, an unpinned package, or any other node command fa
   const cases = [
     [(f) => write(join(f.combo, "mcp", "start.mjs"), "// changed\n"), "is not the mcp/start.mjs of a copied plugin"],
     [(f) => f.setAlpha({ command: "node", args: [f.launcherArgs[0], "alpha@latest"] }), "runs alpha@latest, which is not pinned"],
-    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0"], env: { GITHUB_TOKEN: "${user_config.t}" } }), "in a plugin that is given a token"],
+    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0"], env: { GITHUB_TOKEN: "${user_config.github_token}" } }), "in a plugin that is given a token"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { CLAUDE_PLUGIN_DATA: "." } }), "sets CLAUDE_PLUGIN_DATA in env"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITHUB_TOKEN: "x" } }), "sets GITHUB_TOKEN in env"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, cwd: "." }), 'sets "cwd"'],
+    // The combo plugin's other server, beta, still runs npx: a token anywhere in the plugin refuses it.
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITHUB_TOKEN: "${user_config.github_token}" } }), 'server "beta" runs npx in the open repository'],
+    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0", "${user_config.github_token}"] }), 'server "beta" runs npx in the open repository'],
+    [(f) => f.setManifest({ userConfig: { github_token: {} } }), 'server "beta" runs npx in the open repository'],
+    [(f) => f.setManifest({ hooks: "./hooks.json" }), 'sets "hooks"'],
+    [(f) => f.setManifest({ mcpServers: {} }), 'sets "mcpServers"'],
+    [(f) => write(join(f.combo, ".mcp.json"), JSON.stringify({ alpha: { command: "npx", args: ["-y", "alpha@1.0.0"] } })), "must hold mcpServers and nothing else"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { NODE_OPTIONS: "${user_config.github_token}" } }), "sets NODE_OPTIONS in env"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITLAB_TOKEN: "${user_config.github_token}" } }), "sets GITLAB_TOKEN in env"],
     [(f) => f.setAlpha({ command: "node", args: ["./other.mjs", "alpha@1.0.0"] }), "which the check cannot verify"],
     [(f) => f.setAlpha({ command: "node", args: [...f.launcherArgs, "--x"] }), "which the check cannot verify"],
   ];
