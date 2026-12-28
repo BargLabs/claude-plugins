@@ -33,7 +33,7 @@ Source: [BargLabs/darz](https://github.com/BargLabs/darz), [BargLabs/dunstan](ht
 - **A copied plugin** (`cejel`, `dunstan`) names its source repository and path: each `plugins/<name>/` here is a copy of `plugins/<name>/` in that repository. To update one, copy `plugins/<name>/` from the source repository at the new release tag (`v<version>`), keep this copy's `## Install` section in its `README.md`, and keep `.claude-plugin/icon.png`.
 - **An authored plugin** (`darz`) is written here and has no single public source, so it is `"authored": true` with the list of its files. To move a pin, change the version everywhere it appears in the plugin (`.mcp.json`, `README.md` and the skills) in one change, and update the file list if files are added or removed.
 
-CI (`pnpm run check`) compares every copied plugin with its source at the tag its `plugin.json` version names. For an authored plugin it checks that the directory holds exactly the listed files, that each package is pinned to one exact version everywhere in the plugin, that the README names each package `.mcp.json` runs, and that npm has every pinned version. It fails on any difference, and when it cannot read a source or npm.
+CI (`pnpm run check`) compares every copied plugin with its source at the tag its `plugin.json` version names. For an authored plugin it checks that a server started through `mcp/start.mjs` uses the same file, byte for byte, as a copied plugin, and that the directory holds exactly the listed files, that each package is pinned to one exact version everywhere in the plugin, that the README names each package `.mcp.json` runs, and that npm has every pinned version. It fails on any difference, and when it cannot read a source or npm.
 
 ## Licence
 

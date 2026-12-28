@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The pre-dispatch gate the goal runner (BargLabs/alfred scripts/run-goal-stream.sh) runs on this
+# The pre-dispatch gate our goal runner runs on this
 # repository's origin/main before it starts an agent, and refuses to dispatch without.
 #
 # WHAT THIS CHECKS, exactly: every JSON file the marketplace serves parses, and the marketplace and
@@ -7,7 +7,8 @@
 # holding .claude-plugin/plugin.json and .mcp.json; each plugin.json names the entry's plugin and a
 # version; each .mcp.json runs that plugin's package at exactly that version. A plugin that
 # scripts/plugin-sources.json declares authored wraps other packages, so its own version names none
-# of them: there, every npx server in .mcp.json must run a package pinned to an exact version.
+# of them: there, every server in .mcp.json must run a package pinned to an exact version, with npx or
+# through the plugin's mcp/start.mjs.
 #
 # WHAT IT DOES NOT CHECK: that a plugin's files match its public source repository at that version.
 # That is the plugin-sources check, when this repository has one. A pass here is not that.
@@ -36,8 +37,10 @@ for (const entry of market?.plugins ?? []) {
     const servers = Object.entries(mcp.mcpServers ?? {});
     if (servers.length === 0) fail.push(`${dir}: .mcp.json has no servers`);
     for (const [name, s] of servers) {
-      const pkg = s.command === "npx" ? (s.args ?? []).find((a) => typeof a === "string" && !a.startsWith("-")) : undefined;
-      if (!pkg || !exact.test(pkg)) fail.push(`${dir}: .mcp.json server ${name} does not run an npx package pinned to an exact version`);
+      const args = s.args ?? [];
+      const launched = s.command === "node" && args[0] === "${CLAUDE_PLUGIN_ROOT}/mcp/start.mjs" && args.length === 2;
+      const pkg = launched ? args[1] : s.command === "npx" ? args.find((a) => typeof a === "string" && !a.startsWith("-")) : undefined;
+      if (!pkg || !exact.test(pkg)) fail.push(`${dir}: .mcp.json server ${name} does not run a package pinned to an exact version`);
     }
   } else {
     const args = Object.values(mcp.mcpServers ?? {}).flatMap((s) => s.args ?? []);
