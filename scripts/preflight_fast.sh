@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The pre-dispatch gate the goal runner (BargLabs/alfred scripts/run-goal-stream.sh) runs on this
+# The pre-dispatch gate our goal runner runs on this
 # repository's origin/main before it starts an agent, and refuses to dispatch without.
 #
 # WHAT THIS CHECKS, exactly: every JSON file the marketplace serves parses, and the marketplace and

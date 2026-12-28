@@ -492,6 +492,10 @@ test("a launcher that differs, an unpinned package, or any other node command fa
   const cases = [
     [(f) => write(join(f.combo, "mcp", "start.mjs"), "// changed\n"), "is not the mcp/start.mjs of a copied plugin"],
     [(f) => f.setAlpha({ command: "node", args: [f.launcherArgs[0], "alpha@latest"] }), "runs alpha@latest, which is not pinned"],
+    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0"], env: { GITHUB_TOKEN: "${user_config.t}" } }), "in a plugin that is given a token"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { CLAUDE_PLUGIN_DATA: "." } }), "sets CLAUDE_PLUGIN_DATA in env"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITHUB_TOKEN: "x" } }), "sets GITHUB_TOKEN in env"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, cwd: "." }), 'sets "cwd"'],
     [(f) => f.setAlpha({ command: "node", args: ["./other.mjs", "alpha@1.0.0"] }), "which the check cannot verify"],
     [(f) => f.setAlpha({ command: "node", args: [...f.launcherArgs, "--x"] }), "which the check cannot verify"],
   ];

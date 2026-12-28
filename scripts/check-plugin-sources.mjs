@@ -28,7 +28,8 @@
 //   - every server in its .mcp.json runs a package pinned to an exact
 //     version (name@x.y.z), with npx or through mcp/start.mjs, which must be
 //     byte for byte the mcp/start.mjs of a copied plugin here (that one is
-//     held to its public source above); and every "npx -y", "npx --yes", "npx
+//     held to its public source above); in a plugin that is given a token, only
+//     mcp/start.mjs; and every "npx -y", "npx --yes", "npx
 //     --package=" or "npx @scope/..." command in its text files does too;
 //   - every package pinned anywhere in its .md and .json files (name@x.y.z)
 //     is pinned at one version only, across .mcp.json, the README, the
@@ -53,6 +54,11 @@ const MARKETPLACE_FILE = ".claude-plugin/marketplace.json";
 // open repository: `node ${CLAUDE_PLUGIN_ROOT}/mcp/start.mjs <name@x.y.z>`.
 const LAUNCHER = "mcp/start.mjs";
 const LAUNCHER_ARG = `\${CLAUDE_PLUGIN_ROOT}/${LAUNCHER}`;
+// What an authored server may set. An env key such as NODE_OPTIONS or CLAUDE_PLUGIN_DATA, or a cwd, could
+// put npx back in the open repository or load other code.
+const SERVER_KEYS = new Set(["command", "args", "env"]);
+const TOKEN_KEYS = new Set(["GITHUB_TOKEN", "GITLAB_TOKEN"]);
+const USER_VALUE = /^\$\{user_config\.[a-z_]+\}$/;
 const COPY_ONLY_ALLOWED = new Set([".claude-plugin/icon.png"]);
 const README = "README.md";
 
@@ -235,6 +241,17 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
         if (def?.command !== "npx" && !launched) {
           problems.push(`.mcp.json: server "${server}" runs ${JSON.stringify(def?.command)}, neither npx nor ${LAUNCHER}, which the check cannot verify`);
           continue;
+        }
+        for (const key of Object.keys(def)) {
+          if (!SERVER_KEYS.has(key)) problems.push(`.mcp.json: server "${server}" sets "${key}", which the check does not allow`);
+        }
+        for (const [key, value] of Object.entries(def.env ?? {})) {
+          if (!TOKEN_KEYS.has(key) || !USER_VALUE.test(value)) {
+            problems.push(`.mcp.json: server "${server}" sets ${key} in env: only a token the person enters is allowed`);
+          }
+        }
+        if (def.command === "npx" && Object.keys(mcp.mcpServers).some((s) => mcp.mcpServers[s]?.env)) {
+          problems.push(`.mcp.json: server "${server}" runs npx in the open repository, in a plugin that is given a token: start it through ${LAUNCHER}`);
         }
         const spec = launched ? args[1] : npxPackageArg(args);
         const m = spec === undefined ? null : EXACT_SPEC.exec(spec);

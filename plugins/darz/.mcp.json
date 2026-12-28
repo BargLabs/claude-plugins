@@ -9,8 +9,8 @@
       }
     },
     "cejel": {
-      "command": "npx",
-      "args": ["-y", "@cejel/cejel@0.7.0", "mcp"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/start.mjs", "@cejel/cejel@0.7.0"]
     }
   }
 }

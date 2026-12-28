@@ -50,11 +50,12 @@ npm install --global @cejel/cejel@0.7.0
 cejel mcp
 ```
 
-This plugin's `.mcp.json` always starts the two servers with `npx` at the versions above. The claim
-check's server, which is given your tokens, is started in the plugin's own data folder
-(`mcp/start.mjs`), so a `dunstan` in the open repository's `node_modules`, or its `.npmrc`, is not used.
-A repository you trust in Claude Code can still change the environment plugins run in through its own
-`.claude/settings.json`, and so run code with the token: read those settings before you trust one. To use a
+This plugin's `.mcp.json` always starts the two servers with `npx` at the versions above. Both are
+started in the plugin's own data folder (`mcp/start.mjs`), so a `dunstan` or `@cejel/cejel` in the open
+repository's `node_modules`, or its `.npmrc`, is not used. Two things can still let a repository you trust
+in Claude Code run code with the token you gave the claim check. Its own `.claude/settings.json` can
+change the environment plugins run in: read it before you trust one. And if your `PATH` has a relative
+entry, such as `./node_modules/.bin`, a `node` in the repository is found there: remove such entries. To use a
 global install instead, point your MCP client's configuration at `dunstan mcp` and `cejel mcp`.
 
 ## What each one reads, writes and sends
@@ -158,8 +159,10 @@ No model decides any of the three results.
 
 ## Changes in 0.1.1
 
-- **Security: the claim check's server no longer starts in the repository you have open.** In 0.1.0 it
-  ran `npx` there, and a repository you had told Claude Code to trust could put its own `dunstan` in
+- **Security: neither server starts in the repository you have open any more.** In 0.1.0 the claim
+  check's ran `npx` there, and a repository you had told Claude Code to trust could put its own `dunstan` in
   `node_modules`, or settings in `.npmrc`, and run code with the GitHub or GitLab token you gave the
   plugin. Update if you gave it a token. We know of no case where this was used.
+- The certificate's server starts the same way. It is given no token, but code run in its place could
+  have changed what the claim check starts. Its `scan` tool now needs an absolute path.
 - The claim check moves from `dunstan` 0.1.33 to 0.1.36.

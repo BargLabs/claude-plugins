@@ -34,7 +34,8 @@ security audit, a vulnerability scan, or a code review.
    shallow clone (`git rev-parse --is-shallow-repository` prints `true`), tell the user the
    history-based results rest on truncated history. The clone is your network access, not
    Cejel's; say so if the user asks about the offline promise.
-2. Call `scan` with `{ "path": "<absolute path>" }`. The default `summary` format is enough for
+2. Call `scan` with `{ "path": "<absolute path>" }`. Never pass a relative path, `.` included: the
+   server does not run in the open project, so it would look in the wrong folder. The default `summary` format is enough for
    most questions. Use `{ "format": "json" }` only when the user wants every criterion and its
    evidence.
 3. After a scan, the full HTML certificate and the SVG badge are available as the server's two
