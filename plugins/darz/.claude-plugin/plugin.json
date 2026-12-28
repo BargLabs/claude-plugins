@@ -1,7 +1,7 @@
 {
   "name": "darz",
   "displayName": "Darz (Barg Labs)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Three Barg Labs checks in one plugin: the gate check (can an AI coding agent change the rules that judge its work?), the claim check (Dunstan: does an agent's handback match the pull request's record?) and the release certificate (Cejel: an offline engineering-trust certificate with cited evidence). Each runs a pinned npm package; no model decides a result.",
   "author": {
     "name": "Barg Labs",

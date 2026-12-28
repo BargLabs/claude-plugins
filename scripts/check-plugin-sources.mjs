@@ -25,8 +25,10 @@
 //
 // For an authored plugin:
 //   - its directory holds exactly the files listed, no more and no fewer;
-//   - every npx server in its .mcp.json runs a package pinned to an exact
-//     version (name@x.y.z), and every "npx -y", "npx --yes", "npx
+//   - every server in its .mcp.json runs a package pinned to an exact
+//     version (name@x.y.z), with npx or through mcp/start.mjs, which must be
+//     byte for byte the mcp/start.mjs of a copied plugin here (that one is
+//     held to its public source above); and every "npx -y", "npx --yes", "npx
 //     --package=" or "npx @scope/..." command in its text files does too;
 //   - every package pinned anywhere in its .md and .json files (name@x.y.z)
 //     is pinned at one version only, across .mcp.json, the README, the
@@ -47,6 +49,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SOURCES_FILE = "scripts/plugin-sources.json";
 const MARKETPLACE_FILE = ".claude-plugin/marketplace.json";
+// The launcher a server that is given a token is started with, outside the
+// open repository: `node ${CLAUDE_PLUGIN_ROOT}/mcp/start.mjs <name@x.y.z>`.
+const LAUNCHER = "mcp/start.mjs";
+const LAUNCHER_ARG = `\${CLAUDE_PLUGIN_ROOT}/${LAUNCHER}`;
 const COPY_ONLY_ALLOWED = new Set([".claude-plugin/icon.png"]);
 const README = "README.md";
 
@@ -184,7 +190,7 @@ function npxPackageArg(args) {
 // Checks an authored plugin's files and pins. Returns { problems, unread,
 // pins }: `unread` holds the npm reads that failed, which fail the plugin
 // closed.
-async function checkAuthored({ copyFiles, files, npm }) {
+async function checkAuthored({ copyFiles, files, npm, launchers }) {
   const problems = [];
   const listed = new Set(files);
   for (const rel of files) {
@@ -221,11 +227,16 @@ async function checkAuthored({ copyFiles, files, npm }) {
         continue;
       }
       for (const [server, def] of Object.entries(mcp?.mcpServers ?? {})) {
-        if (def?.command !== "npx") {
-          problems.push(`.mcp.json: server "${server}" runs ${JSON.stringify(def?.command)}, not npx, which the check cannot verify`);
+        const args = Array.isArray(def?.args) ? def.args : [];
+        const launched = def?.command === "node" && args.length === 2 && args[0] === LAUNCHER_ARG;
+        if (launched && !launchers.some((l) => copyFiles.get(LAUNCHER)?.equals(l))) {
+          problems.push(`${LAUNCHER} is not the ${LAUNCHER} of a copied plugin here, byte for byte`);
+        }
+        if (def?.command !== "npx" && !launched) {
+          problems.push(`.mcp.json: server "${server}" runs ${JSON.stringify(def?.command)}, neither npx nor ${LAUNCHER}, which the check cannot verify`);
           continue;
         }
-        const spec = npxPackageArg(Array.isArray(def.args) ? def.args : []);
+        const spec = launched ? args[1] : npxPackageArg(args);
         const m = spec === undefined ? null : EXACT_SPEC.exec(spec);
         if (!m) {
           problems.push(`.mcp.json: server "${server}" runs ${spec ?? "no package"}, which is not pinned to an exact version`);
@@ -292,6 +303,12 @@ export async function checkPlugins({ root, sources, reader, npm }) {
   if (plugins.length === 0) fail(`FAIL: ${MARKETPLACE_FILE} lists no plugins`);
   const names = new Set(plugins.map((p) => p.name));
 
+  const launchers = plugins
+    .filter((p) => typeof p.source === "string" && entryForm(Object.hasOwn(sources, p.name) ? sources[p.name] : undefined) === "copied")
+    .map((p) => join(resolve(root, p.source), LAUNCHER))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file));
+
   for (const plugin of plugins) {
     const name = plugin.name;
     const entry = Object.hasOwn(sources, name) ? sources[name] : undefined;
@@ -320,7 +337,7 @@ export async function checkPlugins({ root, sources, reader, npm }) {
     }
 
     if (form === "authored") {
-      const { problems, unread, onNpm } = await checkAuthored({ copyFiles: walk(copyDir), files: entry.files, npm });
+      const { problems, unread, onNpm } = await checkAuthored({ copyFiles: walk(copyDir), files: entry.files, npm, launchers });
       for (const u of unread) fail(`FAIL ${name} ${version}: ${u}`);
       if (problems.length > 0) {
         fail(`FAIL ${name} ${version}: ${problems.length} mismatch(es) in the authored plugin ${plugin.source}`);

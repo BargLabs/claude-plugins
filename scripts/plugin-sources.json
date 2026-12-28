@@ -4,6 +4,7 @@
     "files": [
       ".claude-plugin/plugin.json",
       ".mcp.json",
+      "mcp/start.mjs",
       "README.md",
       "skills/claim-check/SKILL.md",
       "skills/gate-check/SKILL.md",

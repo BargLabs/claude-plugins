@@ -457,6 +457,60 @@ test("an unpinned package in .mcp.json or a skill fails", async () => {
   }
 });
 
+// The combo plugin with server "alpha" started through mcp/start.mjs, which the copied plugin "demo" and
+// its source also hold.
+function withLauncher(f) {
+  const bytes = "// starts npx outside the open repository\n";
+  for (const dir of [f.copy, join(f.sourceRoot, "Example", "demo", "v1.2.3", "plugins", "demo"), f.combo]) {
+    write(join(dir, "mcp", "start.mjs"), bytes);
+  }
+  const args = ["${CLAUDE_PLUGIN_ROOT}/mcp/start.mjs", "alpha@1.0.0"];
+  const mcp = JSON.parse(COMBO_MCP);
+  mcp.mcpServers.alpha = { command: "node", args };
+  f.setAlpha = (server) => {
+    mcp.mcpServers.alpha = server;
+    write(join(f.combo, ".mcp.json"), JSON.stringify(mcp, null, 2));
+  };
+  f.setAlpha({ command: "node", args });
+  f.sources.combo.files.push("mcp/start.mjs");
+  f.launcherArgs = args;
+  return f;
+}
+
+test("a server started through mcp/start.mjs passes when a copied plugin holds the same file", async () => {
+  const f = withLauncher(withCombo(fixture()));
+  try {
+    const r = await run(f);
+    assert.equal(r.ok, true, r.lines.join("\n"));
+    assert.match(r.lines[0], /alpha@1\.0\.0/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a launcher that differs, an unpinned package, or any other node command fails", async () => {
+  const cases = [
+    [(f) => write(join(f.combo, "mcp", "start.mjs"), "// changed\n"), "is not the mcp/start.mjs of a copied plugin"],
+    [(f) => f.setAlpha({ command: "node", args: [f.launcherArgs[0], "alpha@latest"] }), "runs alpha@latest, which is not pinned"],
+    [(f) => f.setAlpha({ command: "node", args: ["./other.mjs", "alpha@1.0.0"] }), "which the check cannot verify"],
+    [(f) => f.setAlpha({ command: "node", args: [...f.launcherArgs, "--x"] }), "which the check cannot verify"],
+  ];
+  for (const [change, says] of cases) {
+    const f = withLauncher(withCombo(fixture()));
+    try {
+      change(f);
+      const r = await run(f);
+      assert.equal(r.ok, false, says);
+      assert.ok(
+        r.lines.some((l) => l.includes(says)),
+        r.lines.join("\n"),
+      );
+    } finally {
+      f.cleanup();
+    }
+  }
+});
+
 test("a file not on the authored list fails", async () => {
   const f = withCombo(fixture());
   try {
