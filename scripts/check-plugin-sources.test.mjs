@@ -474,6 +474,8 @@ function withLauncher(f) {
   f.setAlpha({ command: "node", args });
   f.sources.combo.files.push("mcp/start.mjs");
   f.launcherArgs = args;
+  f.setManifest = (more) =>
+    write(join(f.combo, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "combo", version: "0.1.0", ...more }));
   return f;
 }
 
@@ -492,10 +494,40 @@ test("a launcher that differs, an unpinned package, or any other node command fa
   const cases = [
     [(f) => write(join(f.combo, "mcp", "start.mjs"), "// changed\n"), "is not the mcp/start.mjs of a copied plugin"],
     [(f) => f.setAlpha({ command: "node", args: [f.launcherArgs[0], "alpha@latest"] }), "runs alpha@latest, which is not pinned"],
-    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0"], env: { GITHUB_TOKEN: "${user_config.t}" } }), "in a plugin that is given a token"],
+    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0"], env: { GITHUB_TOKEN: "${user_config.github_token}" } }), "in a plugin that is given a token"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { CLAUDE_PLUGIN_DATA: "." } }), "sets CLAUDE_PLUGIN_DATA in env"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITHUB_TOKEN: "x" } }), "sets GITHUB_TOKEN in env"],
     [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, cwd: "." }), 'sets "cwd"'],
+    // The combo plugin's other server, beta, still runs npx: a token anywhere in the plugin refuses it.
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITHUB_TOKEN: "${user_config.github_token}" } }), 'server "beta" runs npx in the open repository'],
+    [(f) => f.setAlpha({ command: "npx", args: ["-y", "alpha@1.0.0", "${user_config.github_token}"] }), 'server "beta" runs npx in the open repository'],
+    [(f) => f.setManifest({ userConfig: { github_token: {} } }), 'server "beta" runs npx in the open repository'],
+    ...["hooks", "lspServers", "monitors", "experimental", "commands", "agents", "dependencies", "channels"].map((key) => [
+      (f) => f.setManifest({ [key]: {} }),
+      `sets "${key}"`,
+    ]),
+    [(f) => write(join(f.combo, ".claude-plugin", "plugin.json"), '{ "version": "0.1.0", "version": '), "cannot read its .claude-plugin/plugin.json"],
+    ...["hooks/hooks.json", ".lsp.json", "monitors/monitors.json", "bin/node", "package.json", "commands/x.md", "agents/x.md"].map((rel) => [
+      (f) => {
+        write(join(f.combo, rel), "{}");
+        f.sources.combo.files.push(rel);
+      },
+      `${rel} is not a kind of file`,
+    ]),
+    [(f) => write(join(f.combo, "skills", "alpha", "SKILL.md"), COMBO_SKILL_ALPHA.replace("name: alpha", "name: alpha\nhooks:\n  Stop: []")), "frontmatter line the check does not allow: hooks:"],
+    [(f) => write(join(f.combo, "skills", "alpha", "SKILL.md"), COMBO_SKILL_ALPHA.replace("name: alpha", '"hooks": {}')), "frontmatter line the check does not allow"],
+    [(f) => write(join(f.combo, "skills", "alpha", "SKILL.md"), COMBO_SKILL_ALPHA.replace("---\n", "--- \n")), "no frontmatter the check can read"],
+    [(f) => write(join(f.combo, "skills", "alpha", "SKILL.md"), COMBO_SKILL_ALPHA + "!`ls`\n"), "runs a command when it loads"],
+    [(f) => {
+        const file = join(f.root, ".claude-plugin", "marketplace.json");
+        const m = JSON.parse(readFileSync(file, "utf8"));
+        m.plugins[0].hooks = {};
+        write(file, JSON.stringify(m));
+      }, 'sets "hooks" on it'],
+    [(f) => f.setManifest({ mcpServers: {} }), 'sets "mcpServers"'],
+    [(f) => write(join(f.combo, ".mcp.json"), JSON.stringify({ alpha: { command: "npx", args: ["-y", "alpha@1.0.0"] } })), "must hold mcpServers and nothing else"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { NODE_OPTIONS: "${user_config.github_token}" } }), "sets NODE_OPTIONS in env"],
+    [(f) => f.setAlpha({ command: "node", args: f.launcherArgs, env: { GITLAB_TOKEN: "${user_config.github_token}" } }), "sets GITLAB_TOKEN in env"],
     [(f) => f.setAlpha({ command: "node", args: ["./other.mjs", "alpha@1.0.0"] }), "which the check cannot verify"],
     [(f) => f.setAlpha({ command: "node", args: [...f.launcherArgs, "--x"] }), "which the check cannot verify"],
   ];
