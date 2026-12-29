@@ -24,7 +24,10 @@
 // section are the separator between sections and are not compared.
 //
 // For an authored plugin:
-//   - its directory holds exactly the files listed, no more and no fewer;
+//   - its directory holds exactly the files listed, no more and no fewer,
+//     and only files of a kind this check reads (AUTHORED_FILE);
+//   - its plugin.json, its marketplace entry and its skills' frontmatter set
+//     only keys this check knows, so none can start code it has not seen;
 //   - every server in its .mcp.json runs a package pinned to an exact
 //     version (name@x.y.z), with npx or through mcp/start.mjs, which must be
 //     byte for byte the mcp/start.mjs of a copied plugin here (that one is
@@ -61,6 +64,15 @@ const TOKEN_VALUES = new Map([
   ["GITHUB_TOKEN", "${user_config.github_token}"],
   ["GITLAB_TOKEN", "${user_config.gitlab_token}"],
 ]);
+// Claude Code loads code from many places in a plugin, and more over time. So the check names what an
+// authored plugin may have, not what it may not.
+const AUTHORED_FILE = /^(?:\.claude-plugin\/(?:plugin\.json|icon\.png)|\.mcp\.json|mcp\/start\.mjs|README\.md|skills\/[a-z0-9-]+\/SKILL\.md)$/;
+const MANIFEST_KEYS = new Set([
+  "name", "displayName", "version", "description", "author", "homepage", "repository", "license", "keywords",
+  "documentationUrl", "supportUrl", "privacyPolicyUrl", "termsOfServiceUrl", "userConfig",
+]);
+const ENTRY_KEYS = new Set(["name", "source", "description", "category"]);
+const SKILL_KEY = /^(?:name|description|allowed-tools):/;
 const COPY_ONLY_ALLOWED = new Set([".claude-plugin/icon.png"]);
 const README = "README.md";
 
@@ -195,6 +207,20 @@ function npxPackageArg(args) {
   return undefined;
 }
 
+// A skill's frontmatter can hold hooks, and "!`...`" in its text runs a command when the skill loads.
+function checkSkill(rel, text) {
+  const problems = [];
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  if (front === null) problems.push(`${rel} has no frontmatter the check can read`);
+  for (const line of front?.[1].split("\n") ?? []) {
+    if (!SKILL_KEY.test(line) && !/^\s+[^\s]/.test(line)) {
+      problems.push(`${rel} has a frontmatter line the check does not allow: ${line.slice(0, 40)}`);
+    }
+  }
+  if (/(?:^|\s)!`|^\s*```!/m.test(text)) problems.push(`${rel} runs a command when it loads`);
+  return problems;
+}
+
 // Checks an authored plugin's files and pins. Returns { problems, unread,
 // pins }: `unread` holds the npm reads that failed, which fail the plugin
 // closed.
@@ -206,6 +232,8 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
   }
   for (const rel of copyFiles.keys()) {
     if (!listed.has(rel)) problems.push(`${rel} is in the plugin but not on its authored list in ${SOURCES_FILE}`);
+    if (!AUTHORED_FILE.test(rel)) problems.push(`${rel} is not a kind of file an authored plugin may have`);
+    if (rel.endsWith("/SKILL.md")) problems.push(...checkSkill(rel, copyFiles.get(rel).toString("utf8")));
   }
 
   // name -> Map(version -> [files]), in the order the files are walked.
@@ -223,8 +251,8 @@ async function checkAuthored({ copyFiles, files, npm, launchers }) {
   try {
     const manifest = JSON.parse(copyFiles.get(".claude-plugin/plugin.json")?.toString("utf8"));
     givenToken = Object.keys(manifest.userConfig ?? {}).length > 0;
-    for (const key of ["mcpServers", "hooks", "lspServers", "monitors"]) {
-      if (Object.hasOwn(manifest, key)) problems.push(`.claude-plugin/plugin.json sets "${key}", which the check does not read`);
+    for (const key of Object.keys(manifest)) {
+      if (!MANIFEST_KEYS.has(key)) problems.push(`.claude-plugin/plugin.json sets "${key}", which the check does not allow`);
     }
   } catch (err) {
     problems.push(`.claude-plugin/plugin.json does not parse: ${err.message}`);
@@ -356,6 +384,11 @@ export async function checkPlugins({ root, sources, reader, npm }) {
     }
     if (typeof plugin.source !== "string") {
       fail(`FAIL ${name}: ${MARKETPLACE_FILE} gives no local source path for it`);
+      continue;
+    }
+    const extra = Object.keys(plugin).filter((key) => !ENTRY_KEYS.has(key));
+    if (extra.length > 0) {
+      fail(`FAIL ${name}: ${MARKETPLACE_FILE} sets ${extra.map((k) => `"${k}"`).join(", ")} on it, which the check does not allow`);
       continue;
     }
     const copyDir = resolve(root, plugin.source);

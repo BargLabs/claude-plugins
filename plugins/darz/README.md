@@ -57,7 +57,7 @@ reach the token you gave the claim check in other ways. Its own `.claude/setting
 change the environment plugins run in: read it before you trust one. And if your `PATH` has a relative
 entry, such as `./node_modules/.bin`, a `node` in the repository is found there: remove such entries. And any code
 from the repository that you or an agent runs can reach it too, which includes the `npx` commands above
-when they are run inside a repository that holds its own copy of the package. To use a
+when they are run inside a repository that holds its own copy of the package or an `.npmrc`. To use a
 global install instead, point your MCP client's configuration at `dunstan mcp` and `cejel mcp`.
 
 ## What each one reads, writes and sends
